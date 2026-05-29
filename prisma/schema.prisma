@@ -1,0 +1,159 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== 用户与部门 ====================
+
+model UserAccount {
+  id           String        @id @default(uuid())
+  username     String        @unique
+  passwordHash String
+  name         String
+  email        String?       @unique
+  role         UserRole      @default(EMPLOYEE)
+  departmentId String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  // 关系
+  department   Department?   @relation(fields: [departmentId], references: [id])
+  createdDocs  KnowledgeDoc[]
+  readTasks    ReadTask[]
+  readReceipts ReadReceipt[]
+
+  @@map("user_account")
+}
+
+model Department {
+  id          String        @id @default(uuid())
+  name        String        @unique
+  description String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  // 关系
+  users       UserAccount[]
+
+  @@map("department")
+}
+
+// ==================== 知识文档与版本 ====================
+
+model KnowledgeDoc {
+  id               String        @id @default(uuid())
+  title            String
+  summary          String?
+  status           DocStatus     @default(DRAFT)
+  currentVersionId String?
+  createdById      String
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  publishScope     PublishScope?
+
+  // 关系
+  createdBy        UserAccount   @relation(fields: [createdById], references: [id])
+  currentVersion   DocVersion?   @relation("DocCurrentVersion", fields: [currentVersionId], references: [id])
+  versions         DocVersion[]  @relation("DocVersions")
+  readTasks        ReadTask[]
+
+  @@map("knowledge_doc")
+}
+
+model DocVersion {
+  id                        String        @id @default(uuid())
+  docId                     String
+  version                   Int
+  title                     String
+  content                   String
+  publishedAt               DateTime?
+  publishedById             String?
+  createdAt                 DateTime      @default(now())
+  updatedAt                 DateTime      @updatedAt
+
+  // 关系
+  doc                       KnowledgeDoc  @relation("DocVersions", fields: [docId], references: [id], onDelete: Cascade)
+  currentVersionForKnowledgeDocs KnowledgeDoc[] @relation("DocCurrentVersion")
+  readTasks                 ReadTask[]
+  readReceipts              ReadReceipt[]
+
+  @@unique([docId, version])
+  @@map("doc_version")
+}
+
+// ==================== 阅读任务与回执 ====================
+
+model ReadTask {
+  id          String       @id @default(uuid())
+  docId       String
+  versionId   String
+  userId      String
+  scope       PublishScope
+  assignedAt  DateTime     @default(now())
+  isCompleted Boolean      @default(false)
+  completedAt DateTime?
+
+  // 关系
+  doc         KnowledgeDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
+  version     DocVersion   @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  user        UserAccount  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([docId, versionId, userId])
+  @@map("read_task")
+}
+
+model ReadReceipt {
+  id          String      @id @default(uuid())
+  userId      String
+  docId       String
+  versionId   String
+  confirmedAt DateTime    @default(now())
+  userAgent   String?
+  ipAddress   String?
+
+  // 关系
+  user        UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version     DocVersion  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, docId, versionId])
+  @@map("read_receipt")
+}
+
+// ==================== 审计日志 ====================
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  action     String
+  actorId    String
+  actorName  String
+  targetType String
+  targetId   String?
+  details    String?
+  createdAt  DateTime @default(now())
+
+  @@map("audit_log")
+}
+
+// ==================== 枚举 ====================
+
+enum UserRole {
+  ADMIN
+  EMPLOYEE
+}
+
+enum DocStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum PublishScope {
+  ALL
+  DEPARTMENT
+}
